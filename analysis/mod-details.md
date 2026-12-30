@@ -2,7 +2,7 @@
 
 A Factorio mod that colours every pipe with the colour of the fluid inside it, automatically and with as little UPS cost as possible.
 
-This describes version **0.2.0**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
+This describes version **0.3.0**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
 
 ## 1. Summary
 
@@ -54,7 +54,7 @@ This describes version **0.2.0**, measured and tested in Factorio **2.1.28**. Th
 ```mermaid
 flowchart TD
   subgraph Data stage
-    A[Pipe pictures] --> S[20 sprites: one per shape]
+    A[Pipe and tank pictures] --> S[22 sprites: one per shape]
     F[All fluids] --> M[mod-data: fluid and colour]
   end
   subgraph Runtime
@@ -71,12 +71,12 @@ flowchart TD
 |---|---|
 | `data-final-fixes.lua` | Sprites and colours |
 | `control.lua` | Watching, walking and painting |
-| `settings.lua`, `locale/en/locale.cfg` | Two map settings and their texts |
+| `settings.lua`, `locale/en/locale.cfg` | Three map settings and their texts |
 
 ## 5. Data stage
 
 - **When:** in `data-final-fixes.lua`, so fluids and pipe art changed by other mods are included.
-- **Sprites:** 16 for pipes, one for each combination of connected sides (north 1, east 2, south 4, west 8), and 4 for underground pipes, one per direction. They are copies of the prototype's own pictures, so no artwork is added.
+- **Sprites:** 16 for pipes, one for each combination of connected sides (north 1, east 2, south 4, west 8), 4 for underground pipes, one per direction, and 2 for storage tanks, cut from the tank's picture sheet without its shadow. They are copies of the prototype's own pictures, so no artwork is added.
 - **Colour:** the fluid's `visualization_color` if set. Otherwise the default rule documented for it: `base_color`, saturation −10%, value 80%. Near-black fluids get dark grey, because the plain rule gives crude oil and steam the same light grey.
 - **Tint:** passed at runtime, so the number of sprites does not depend on the number of fluids.
 
@@ -119,6 +119,8 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 | Segment is split | The pipes next to the gap get entries that inherit the known colour. If it is uncertain, the parts are walked once |
 | Machine is turned, or its recipe changes | The pipes around it are looked at again, because these changes can cut connections |
 | Network changes during a walk | The segment is walked again afterwards |
+| `app-tanks` turned on | All tanks are queued once and painted within the budget |
+| `app-tanks` turned off | Tank overlays are removed at once. Segments watched through a tank are walked again, to watch them through a pipe or not at all |
 | Mod added to an existing save, or updated | All pipes are queued once and painted within the budget |
 
 ### Choices that are easy to get wrong
@@ -169,7 +171,7 @@ The walk then paints 3,000 pipes per second at 60 UPS. Raise `app-checks` for a 
 ## 8. Limitations
 
 - **Pipe windows and frost are covered.** The overlay hides the moving fluid in the windows of straight pipes, and the frost on frozen pipes.
-- **Only `pipe` and `pipe-to-ground` are painted.** Tanks, pumps, valves and pipes from other mods are not. Fluid is still followed through tanks and other pass-through machines.
+- **Only `pipe`, `pipe-to-ground` and, with `app-tanks` on, `storage-tank` are painted.** Pumps, valves, and pipes and tanks from other mods are not. Fluid is still followed through all pass-through machines.
 - **Mods that change pipes without raising events** can leave overlays with an old shape or colour. `/app-rescan` fixes this.
 - **Fluids forced together by a script.** The engine can then use one segment id for two groups of pipes that are not connected. The second group may keep its old colour.
 - **Two fluids flipping back and forth** in one segment cause repeated repaints. The two-check rule limits this but does not remove it.
@@ -182,7 +184,7 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 
 | Extension | How |
 |---|---|
-| Paint tanks and pumps | Add sprites for them, and add them to `PAINTED` with their own shape rule |
+| Paint pumps, or tanks of other mods | Add sprites for them, and add them to `PAINTED` with their own shape rule, as done for `storage-tank` |
 | Per-player opt-out | Set `players` on the render objects |
 | Show only in alt-mode | Set `only_in_alt_mode` on the render objects |
 
@@ -196,8 +198,10 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 | Every fluid machine of the base game and Space Age (38 types) built and removed next to pipes in 4 directions | No errors |
 | All 22 Space Age fluids | Painted correctly |
 | Save and load during a repaint | Continues exactly as without loading |
+| Pipes and storage tanks together, with the tank setting on, off and switched at random: 3,500 rounds in 7 runs | No pipe or tank with a wrong colour or shape |
+| 2,025 tanks: setting turned on, then save and load during the repaint, then turned off | All painted after loading; no overlays left after turning it off. Switching took about 2-5 ms (on) and 9 ms (off), once |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
-| Screenshots of pipe shapes, underground pipes, neighbouring machines and a character in front | Overlays match the pipes |
+| Screenshots of pipe shapes, underground pipes, both tank directions, neighbouring machines and a character in front | Overlays match the pipes and tanks |
 
 **Not tested**
 

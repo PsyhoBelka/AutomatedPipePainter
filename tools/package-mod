@@ -26,9 +26,9 @@ mkdir "$tmp/objects"
 export GIT_INDEX_FILE="$tmp/index" GIT_OBJECT_DIRECTORY="$tmp/objects"
 
 # autocrlf=false keeps the files byte for byte as they are on disk.
-# Top-level dot files, analysis, graphics (README screenshots), tools and old packages
+# Top-level dot files, analysis, screenshots, tools and old packages
 # are not part of the mod.
-git -c core.autocrlf=false add -A -- . ':(exclude).*' ':(exclude)analysis' ':(exclude)graphics' ':(exclude)tools' ":(exclude)${name}_*.zip"
+git -c core.autocrlf=false add -A -- . ':(exclude).*' ':(exclude)analysis' ':(exclude)screenshots' ':(exclude)tools' ":(exclude)${name}_*.zip"
 tree=$(git write-tree)
 git -c core.autocrlf=false archive --format=zip -0 --prefix="$package/" -o "$tmp/$package.zip" "$tree"
 mv -f "$tmp/$package.zip" "$package.zip"

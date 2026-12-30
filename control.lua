@@ -1,6 +1,7 @@
 local TINTS = prototypes.mod_data["app-tints"].data.tints -- fluid name -> colour
-local PIPE, UNDERGROUND = "pipe", "pipe-to-ground"        -- the entities that are painted
-local PAINTED = { [PIPE] = true, [UNDERGROUND] = true }
+local PIPE, UNDERGROUND, TANK = "pipe", "pipe-to-ground", "storage-tank"
+-- The entities that are painted. Everything else that holds fluid is a "machine".
+local PAINTED = { [PIPE] = true, [UNDERGROUND] = true, [TANK] = settings.global["app-tanks"].value }
 local LAYER = "object"
 
 local CHECK_EVERY = 15                                    -- ticks between checks
@@ -43,6 +44,7 @@ local function wake() script.on_event(defines.events.on_tick, work) end
 
 -- The connections of a pipe are always listed as north, east, south, west.
 local function sprite_for(e, connections)
+  if e.name == TANK then return "app-storage-tank-" .. e.direction / 4 % 2 end
   if e.name == UNDERGROUND then return "app-pipe-to-ground-" .. e.direction / 4 end
   local mask, bit = 0, 1
   for i = 1, 4 do
@@ -77,7 +79,7 @@ local function reshape(e)
   local fluid = PAINTED[e.name] and storage.color[e.unit_number]
   if fluid then paint(e, fluid, e.get_fluid_box_pipe_connections(1)) end
 end
--- Pipes always have a segment. A machine can lose its fluid box when its recipe changes.
+-- Pipes and tanks always have a segment. A machine can lose its fluid box when its recipe changes.
 local function has_segment(e, box)
   return PAINTED[e.name] or (box <= e.fluids_count and e.has_fluid_segment(box))
 end
@@ -97,6 +99,8 @@ local function set_id(entry, id)
   end
   if not storage.by_id[id] then storage.by_id[id] = entry end
 end
+
+local function painted_names() return { PIPE, UNDERGROUND, PAINTED[TANK] and TANK or nil } end
 
 local function drop(index)
   local watch = storage.watch
@@ -142,7 +146,7 @@ local function check(index)
     drop(index)
     local surface = not e.valid and game.get_surface(entry.surface)
     if surface then -- the pipe that replaced it, if any, inherits what was left to do
-      for _, pipe in pairs(surface.find_entities_filtered { name = { PIPE, UNDERGROUND }, position = entry.position }) do
+      for _, pipe in pairs(surface.find_entities_filtered { name = painted_names(), position = entry.position }) do
         push(storage.touch, { entity = pipe, box = 1, painted = entry.painted, mixed = true })
         wake()
       end
@@ -220,9 +224,9 @@ local function look_around(e, built)
     x1, y1, x2, y2 = x - half, y - half, x + half, y + half
   end
   local surface = e.surface
-  local function add(kind, dx, dy)
+  local function add(kind, dx, dy, name)
     for _, pipe in pairs(surface.find_entities_filtered {
-      type = kind, area = { { x1 - dx, y1 - dy }, { x2 + dx, y2 + dy } },
+      type = kind, name = name, area = { { x1 - dx, y1 - dy }, { x2 + dx, y2 + dy } },
     }) do
       if pipe ~= e or not built then
         push(storage.touch, { entity = pipe, box = 1, painted = storage.color[pipe.unit_number], mixed = mixed, unsure = true })
@@ -230,7 +234,10 @@ local function look_around(e, built)
     end
   end
   -- A new pipe connects to all its neighbours, so it can only have cut underground connections.
-  if not (built and e.type == "pipe") then add({ "pipe", "pipe-to-ground" }, 0.8, 0.8) end
+  if not (built and e.type == "pipe") then
+    add({ "pipe", "pipe-to-ground" }, 0.8, 0.8)
+    if PAINTED[TANK] then add("storage-tank", 0.8, 0.8, TANK) end
+  end
   add("pipe-to-ground", reach, 0)
   add("pipe-to-ground", 0, reach)
 end
@@ -393,10 +400,34 @@ script.on_event({ E.on_gui_closed, E.on_entity_settings_pasted }, function(event
   if e and e.valid and HAS_RECIPE[e.type] then look_around(e) wake() end
 end)
 
+local function set_tanks(on)
+  if on == PAINTED[TANK] then return end
+  PAINTED[TANK] = on
+  for _, surface in pairs(game.surfaces) do
+    for _, e in pairs(surface.find_entities_filtered { name = TANK }) do
+      if on then
+        push(storage.touch, { entity = e, box = 1, built = true })
+      else
+        local id = e.unit_number
+        local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
+        if object then object.destroy() end
+        storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+      end
+    end
+  end
+  if not on then -- walk these segments again, to watch them through a pipe or not at all
+    for _, entry in pairs(storage.watch) do
+      if entry.entity.valid and entry.entity.name == TANK then entry.machine, entry.mixed = true, true end
+    end
+  end
+  if has_work() then wake() end
+end
+
 script.on_nth_tick(CHECK_EVERY, on_check)
 script.on_event(E.on_runtime_mod_setting_changed, function()
   checks = settings.global["app-checks"].value
   budget = settings.global["app-budget"].value
+  set_tanks(settings.global["app-tanks"].value)
 end)
 
 -- Lifecycle ------------------------------------------------------------------
@@ -404,7 +435,7 @@ end)
 local function scan()
   reset()
   for _, surface in pairs(game.surfaces) do
-    for _, e in pairs(surface.find_entities_filtered { name = { PIPE, UNDERGROUND } }) do
+    for _, e in pairs(surface.find_entities_filtered { name = painted_names() }) do
       push(storage.touch, { entity = e, box = 1, built = true })
     end
   end

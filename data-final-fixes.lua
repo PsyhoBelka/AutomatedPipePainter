@@ -45,6 +45,25 @@ local underground = data.raw["pipe-to-ground"]["pipe-to-ground"].pictures
 for i, side in ipairs { "north", "east", "south", "west" } do
   add_sprite("app-pipe-to-ground-" .. i - 1, underground[side])
 end
+-- Tanks have one picture for north and south and one for east and west, side by side in each sheet.
+local tank = data.raw["storage-tank"]["storage-tank"].pictures.picture
+local sheets = tank.sheets or { tank.sheet }
+for i, side in ipairs { "north", "east" } do
+  local picture = tank[side] or tank
+  if sheets[1] then
+    picture = { layers = {} }
+    for _, sheet in ipairs(sheets) do
+      if not sheet.draw_as_shadow then
+        local layer = table.deepcopy(sheet)
+        local width = layer.width or type(layer.size) == "table" and layer.size[1] or layer.size
+        layer.x = (layer.x or 0) + width * ((i - 1) % (layer.frames or 4))
+        layer.frames = nil
+        table.insert(picture.layers, layer)
+      end
+    end
+  end
+  add_sprite("app-storage-tank-" .. i - 1, picture)
+end
 data:extend(sprites)
 
 local tints = {}

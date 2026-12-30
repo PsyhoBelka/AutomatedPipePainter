@@ -15,7 +15,8 @@ The mod only draws a coloured picture over each pipe. The pipes themselves stay 
 - When a fluid arrives or changes, the network is repainted gradually: 1,200 pipes take about half a second.
 - An empty network keeps its last colour.
 - Painted pipes don't show the fluid in the pipe windows, or frost on frozen pipes.
-- Tanks, pumps, valves and pipes from other mods are not painted.
+- Storage tanks are painted only if you turn that on in the map settings. Their level window stays visible.
+- Pumps, valves, and pipes and tanks from other mods are not painted.
 
 ## Map settings
 
@@ -23,3 +24,4 @@ The mod only draws a coloured picture over each pipe. The pipes themselves stay 
 |---|---:|---|
 | Segments checked every 15 ticks | 10 | Higher values notice fluid changes sooner but cost more |
 | Pipes painted per tick | 50 | Higher values repaint faster but cost more while repainting |
+| Paint storage tanks | Off | Also paints storage tanks with the colour of the fluid inside. Can be changed at any time |
