@@ -6,8 +6,8 @@ The mod only draws a coloured picture over each pipe. The pipes themselves stay 
 
 | | |
 |---|---|
-| ![Refinery with pipes painted by fluid](graphics/3-refinery.png) | ![Unpainted pipes next to water, lubricant and petroleum gas](graphics/1-shapes.png) |
-| ![Eight fluids crossing through underground pipes](graphics/2-weave.png) | ![Eight fluids turning and going underground](graphics/4-bends.png) |
+| ![Refinery with pipes painted by fluid](screenshots/3-refinery.png) | ![Unpainted pipes next to water, lubricant and petroleum gas](screenshots/1-shapes.png) |
+| ![Eight fluids crossing through underground pipes](screenshots/2-weave.png) | ![Eight fluids turning and going underground](screenshots/4-bends.png) |
 
 ## Behaviour
 

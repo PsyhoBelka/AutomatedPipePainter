@@ -241,4 +241,4 @@ In PowerShell:
 
 It creates an uncompressed `automated-pipes-painter_<version>.zip` in the project folder, with the version taken from `info.json`. An existing zip of the same version is replaced. To install it, copy the zip into the `mods` folder of Factorio.
 
-The zip contains the files as they are on disk, including uncommitted changes. It leaves out everything listed in `.gitignore`, the `analysis` and `tools` folders, and top-level names that start with a dot.
+The zip contains the files as they are on disk, including uncommitted changes. It leaves out everything listed in `.gitignore`, the `analysis`, `screenshots` and `tools` folders, and top-level names that start with a dot.
