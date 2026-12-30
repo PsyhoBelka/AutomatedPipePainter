@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Packs the mod into an uncompressed <name>_<version>.zip in the project folder.
+# Usage: bash tools/package-mod
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+read_info() {
+  sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' info.json | head -n 1
+}
+
+name=$(read_info name)
+version=$(read_info version)
+if [[ -z $name || ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "package-mod: no valid name and version in info.json" >&2
+  exit 1
+fi
+
+package="${name}_${version}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# An empty temporary index makes git apply .gitignore to every file, including
+# ignored files that are already tracked. The real index and .git stay untouched.
+mkdir "$tmp/objects"
+export GIT_INDEX_FILE="$tmp/index" GIT_OBJECT_DIRECTORY="$tmp/objects"
+
+# autocrlf=false keeps the files byte for byte as they are on disk.
+# Top-level dot files, analysis, tools and old packages are not part of the mod.
+git -c core.autocrlf=false add -A -- . ':(exclude).*' ':(exclude)analysis' ':(exclude)tools' ":(exclude)${name}_*.zip"
+tree=$(git write-tree)
+git -c core.autocrlf=false archive --format=zip -0 --prefix="$package/" -o "$tmp/$package.zip" "$tree"
+mv -f "$tmp/$package.zip" "$package.zip"
+
+git ls-files
+echo "Created $package.zip"

@@ -218,3 +218,37 @@ A map keeps its saved settings, so `fpp-budget` may stay at the old default of 2
 - [Events](https://lua-api.factorio.com/latest/events.html), [data lifecycle](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html), [migrations](https://lua-api.factorio.com/latest/auxiliary/migrations.html)
 - [PipePrototype](https://lua-api.factorio.com/latest/prototypes/PipePrototype.html), [FluidPrototype](https://lua-api.factorio.com/latest/prototypes/FluidPrototype.html), [ModData](https://lua-api.factorio.com/latest/prototypes/ModData.html)
 - [wube/factorio-data](https://github.com/wube/factorio-data): `base/prototypes/entity/entities.lua` (pipes), `base/prototypes/fluid.lua`, `space-age/prototypes/fluid.lua`
+
+## 13. Mod updates
+
+### Command (admin only)
+
+`/fpp-rescan` repaints all pipes. You only need it if another mod changed pipes without telling this one.
+
+### Updating from 0.1.0
+
+Pipes painted by 0.1.0 become normal pipes again automatically. The exception is **fluids from other mods**: if you use any, run `/fpp-restore` in 0.1.0 and save before updating, or those pipes are lost.
+
+### Installing from source
+
+Copy the project folder into the `mods` folder of Factorio (usually `%APPDATA%\Factorio\mods`; a portable install has it next to `bin`). The folder name must stay `automated-pipes-painter`. Remove any older `automated-pipes-painter_*.zip` there.
+
+### Packaging the mod
+
+The script `tools/package-mod` needs only Git for Windows (or bash and git on Linux and macOS). Run it from the project folder.
+
+In Git Bash, Linux or macOS:
+
+```bash
+bash tools/package-mod
+```
+
+In PowerShell:
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" tools/package-mod
+```
+
+It creates an uncompressed `automated-pipes-painter_<version>.zip` in the project folder, with the version taken from `info.json`. An existing zip of the same version is replaced. To install it, copy the zip into the `mods` folder of Factorio.
+
+The zip contains the files as they are on disk, including uncommitted changes. It leaves out everything listed in `.gitignore`, the `analysis` and `tools` folders, and top-level names that start with a dot.
