@@ -72,7 +72,6 @@ flowchart TD
 | `data-final-fixes.lua` | Sprites and colours |
 | `control.lua` | Watching, walking and painting |
 | `settings.lua`, `locale/en/locale.cfg` | Two map settings and their texts |
-| `migrations/automated-pipes-painter_0.2.0.json` | Turns pipes painted by 0.1.0 back into normal pipes |
 
 ## 5. Data stage
 
@@ -165,23 +164,19 @@ A full round over all segments takes `segments ÷ 10 × 15` ticks:
 | 500 | 750 ticks (12.5 s) | 1,500 ticks (25 s) |
 | 2,000 | 3,000 ticks (50 s) | 6,000 ticks (100 s) |
 
-The walk then paints 3,000 pipes per second at 60 UPS. Raise `fpp-checks` for a faster reaction, or lower `fpp-budget` if repainting is still noticeable on a slow PC.
+The walk then paints 3,000 pipes per second at 60 UPS. Raise `app-checks` for a faster reaction, or lower `app-budget` if repainting is still noticeable on a slow PC.
 
 ## 8. Limitations
 
 - **Pipe windows and frost are covered.** The overlay hides the moving fluid in the windows of straight pipes, and the frost on frozen pipes.
 - **Only `pipe` and `pipe-to-ground` are painted.** Tanks, pumps, valves and pipes from other mods are not. Fluid is still followed through tanks and other pass-through machines.
-- **Mods that change pipes without raising events** can leave overlays with an old shape or colour. `/fpp-rescan` fixes this.
+- **Mods that change pipes without raising events** can leave overlays with an old shape or colour. `/app-rescan` fixes this.
 - **Fluids forced together by a script.** The engine can then use one segment id for two groups of pipes that are not connected. The second group may keep its old colour.
 - **Two fluids flipping back and forth** in one segment cause repeated repaints. The two-check rule limits this but does not remove it.
 
-## 9. Updating and removing
+## 9. Removing the mod
 
-**Removing the mod** is safe at any time: the overlays disappear and the pipes stay.
-
-**Updating from 0.1.0:** pipes painted by 0.1.0 were separate entities. The migration renames them to normal pipes, for all fluids of the base game and Space Age. It cannot know the fluids of other mods: with those, run `/fpp-restore` in 0.1.0 and save before updating, or those pipes are lost.
-
-A map keeps its saved settings, so `fpp-budget` may stay at the old default of 20 after updating.
+Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 
 ## 10. Optional extensions
 
@@ -200,7 +195,6 @@ A map keeps its saved settings, so `fpp-budget` may stay at the old default of 2
 | Random building, replacing, removing, turning and fluid changes: 2,000 rounds with 8 seeds, at 3, 5, 20 and 50 pipes per tick | No pipe with a wrong colour or shape |
 | Every fluid machine of the base game and Space Age (38 types) built and removed next to pipes in 4 directions | No errors |
 | All 22 Space Age fluids | Painted correctly |
-| Update from a save with pipes painted by 0.1.0, with and without Space Age, also during a repaint | No pipes lost, all painted again |
 | Save and load during a repaint | Continues exactly as without loading |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
 | Screenshots of pipe shapes, underground pipes, neighbouring machines and a character in front | Overlays match the pipes |
@@ -215,7 +209,7 @@ A map keeps its saved settings, so `fpp-budget` may stay at the old default of 2
 ## 12. References
 
 - [LuaRendering](https://lua-api.factorio.com/latest/classes/LuaRendering.html), [LuaEntity](https://lua-api.factorio.com/latest/classes/LuaEntity.html) (fluid segment functions)
-- [Events](https://lua-api.factorio.com/latest/events.html), [data lifecycle](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html), [migrations](https://lua-api.factorio.com/latest/auxiliary/migrations.html)
+- [Events](https://lua-api.factorio.com/latest/events.html), [data lifecycle](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html)
 - [PipePrototype](https://lua-api.factorio.com/latest/prototypes/PipePrototype.html), [FluidPrototype](https://lua-api.factorio.com/latest/prototypes/FluidPrototype.html), [ModData](https://lua-api.factorio.com/latest/prototypes/ModData.html)
 - [wube/factorio-data](https://github.com/wube/factorio-data): `base/prototypes/entity/entities.lua` (pipes), `base/prototypes/fluid.lua`, `space-age/prototypes/fluid.lua`
 
@@ -223,11 +217,7 @@ A map keeps its saved settings, so `fpp-budget` may stay at the old default of 2
 
 ### Command (admin only)
 
-`/fpp-rescan` repaints all pipes. You only need it if another mod changed pipes without telling this one.
-
-### Updating from 0.1.0
-
-Pipes painted by 0.1.0 become normal pipes again automatically. The exception is **fluids from other mods**: if you use any, run `/fpp-restore` in 0.1.0 and save before updating, or those pipes are lost.
+`/app-rescan` repaints all pipes. You only need it if another mod changed pipes without telling this one.
 
 ### Installing from source
 

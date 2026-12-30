@@ -40,10 +40,10 @@ local function add_sprite(name, picture)
 end
 
 local pipe = data.raw.pipe["pipe"].pictures
-for mask, shape in pairs(SHAPES) do add_sprite("fpp-pipe-" .. mask, pipe[shape]) end
+for mask, shape in pairs(SHAPES) do add_sprite("app-pipe-" .. mask, pipe[shape]) end
 local underground = data.raw["pipe-to-ground"]["pipe-to-ground"].pictures
 for i, side in ipairs { "north", "east", "south", "west" } do
-  add_sprite("fpp-pipe-to-ground-" .. i - 1, underground[side])
+  add_sprite("app-pipe-to-ground-" .. i - 1, underground[side])
 end
 data:extend(sprites)
 
@@ -51,4 +51,4 @@ local tints = {}
 for name, fluid in pairs(data.raw.fluid) do
   if fluid.base_color and not fluid.parameter then tints[name] = tint_for(fluid) end
 end
-data:extend({ { type = "mod-data", name = "fpp-tints", data_type = "fpp-tints", data = { tints = tints } } })
+data:extend({ { type = "mod-data", name = "app-tints", data_type = "app-tints", data = { tints = tints } } })

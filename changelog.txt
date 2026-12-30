@@ -6,8 +6,9 @@ Date: 2026-12-30
     - The default for painted pipes per tick is now 50.
   Changes:
     - The mod can be removed at any time without losing pipes.
+    - Renamed the command /fpp-rescan to /app-rescan.
+    - Renamed the map settings, so after updating they start at their defaults.
     - Removed the command /fpp-restore, which is no longer needed.
-    - Pipes painted by 0.1.0 with fluids of the base game or Space Age are turned back into normal pipes automatically. With fluids from other mods, run /fpp-restore in 0.1.0 and save before updating.
   Bugfixes:
     - Fixed pipes that kept a wrong colour after pipes were replaced, rotated or removed while painting was in progress.
 ---------------------------------------------------------------------------------------------------

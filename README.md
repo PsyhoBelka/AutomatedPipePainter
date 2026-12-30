@@ -23,5 +23,3 @@ The mod only draws a coloured picture over each pipe. The pipes themselves stay 
 |---|---:|---|
 | Segments checked every 15 ticks | 10 | Higher values notice fluid changes sooner but cost more |
 | Pipes painted per tick | 50 | Higher values repaint faster but cost more while repainting |
-
-A map keeps the values it was saved with, so after updating from 0.1.0 the second setting may still be 20.

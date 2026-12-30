@@ -1,11 +1,11 @@
-local TINTS = prototypes.mod_data["fpp-tints"].data.tints -- fluid name -> colour
+local TINTS = prototypes.mod_data["app-tints"].data.tints -- fluid name -> colour
 local PIPE, UNDERGROUND = "pipe", "pipe-to-ground"        -- the entities that are painted
 local PAINTED = { [PIPE] = true, [UNDERGROUND] = true }
 local LAYER = "object"
 
 local CHECK_EVERY = 15                                    -- ticks between checks
-local checks = settings.global["fpp-checks"].value        -- segments per check
-local budget = settings.global["fpp-budget"].value        -- pipes per tick while working
+local checks = settings.global["app-checks"].value        -- segments per check
+local budget = settings.global["app-budget"].value        -- pipes per tick while working
 
 -- Queues ---------------------------------------------------------------------
 
@@ -43,13 +43,13 @@ local function wake() script.on_event(defines.events.on_tick, work) end
 
 -- The connections of a pipe are always listed as north, east, south, west.
 local function sprite_for(e, connections)
-  if e.name == UNDERGROUND then return "fpp-pipe-to-ground-" .. e.direction / 4 end
+  if e.name == UNDERGROUND then return "app-pipe-to-ground-" .. e.direction / 4 end
   local mask, bit = 0, 1
   for i = 1, 4 do
     if connections[i].target then mask = mask + bit end
     bit = bit * 2
   end
-  return "fpp-pipe-" .. mask
+  return "app-pipe-" .. mask
 end
 
 -- Pass the connections only if the shape may have changed: asking for them is the slowest call.
@@ -395,8 +395,8 @@ end)
 
 script.on_nth_tick(CHECK_EVERY, on_check)
 script.on_event(E.on_runtime_mod_setting_changed, function()
-  checks = settings.global["fpp-checks"].value
-  budget = settings.global["fpp-budget"].value
+  checks = settings.global["app-checks"].value
+  budget = settings.global["app-budget"].value
 end)
 
 -- Lifecycle ------------------------------------------------------------------
@@ -408,19 +408,19 @@ local function scan()
       push(storage.touch, { entity = e, box = 1, built = true })
     end
   end
-  storage.fingerprint = script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false })
+  storage.painted_for = script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false })
   if has_work() then wake() end
 end
 
 script.on_init(scan)
 script.on_configuration_changed(function()
-  if storage.fingerprint ~= script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false }) then scan() end
+  if storage.painted_for ~= script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false }) then scan() end
 end)
 script.on_load(function()
   if storage.touch and has_work() then wake() end
 end)
 
-commands.add_command("fpp-rescan", { "fpp.fpp-rescan" }, function(event)
+commands.add_command("app-rescan", { "app.app-rescan" }, function(event)
   local player = event.player_index and game.get_player(event.player_index)
   if player and not player.admin then return end
   scan()
