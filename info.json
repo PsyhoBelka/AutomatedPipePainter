@@ -2,7 +2,7 @@
   "name": "automated-pipes-painter",
   "version": "0.2.0",
   "title": "Automated Pipes Painter",
-  "author": "Oleksii Rozhkov",
+  "author": "PsyhoBelka",
   "factorio_version": "2.1",
   "dependencies": ["base >= 2.1.8"],
   "description": "Paints pipes with the colour of the fluid inside."
