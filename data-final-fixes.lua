@@ -1,0 +1,54 @@
+-- Optional hand-picked colours, for fluids whose prototypes share one colour.
+local OVERRIDE = {
+  -- ["molten-iron"] = { r = 0.95, g = 0.45, b = 0.25, a = 1 },
+}
+
+-- Pipe art for each set of connected sides: north = 1, east = 2, south = 4, west = 8.
+local SHAPES = {
+  [0] = "straight_vertical_single",
+  "ending_up", "ending_right", "corner_up_right", "ending_down", "straight_vertical", "corner_down_right", "t_right",
+  "ending_left", "corner_up_left", "straight_horizontal", "t_up", "corner_down_left", "t_left", "t_down", "cross",
+}
+
+local function rgb(c)
+  local r, g, b = c.r or c[1] or 0, c.g or c[2] or 0, c.b or c[3] or 0
+  if r > 1 or g > 1 or b > 1 then r, g, b = r / 255, g / 255, b / 255 end
+  return r, g, b
+end
+
+-- The rule documented for FluidPrototype::visualization_color, except that near-black
+-- fluids stay dark. The plain rule would give crude oil and steam the same light grey.
+local function tint_for(fluid)
+  if OVERRIDE[fluid.name] then return OVERRIDE[fluid.name] end
+  if fluid.visualization_color then
+    local r, g, b = rgb(fluid.visualization_color)
+    return { r = r, g = g, b = b, a = 1 }
+  end
+  local r, g, b = rgb(fluid.base_color)
+  local max = math.max(r, g, b)
+  if max < 0.05 then return { r = 0.25, g = 0.25, b = 0.25, a = 1 } end
+  local function channel(c) return 0.8 * (1 - 0.9 * (1 - c / max)) end
+  return { r = channel(r), g = channel(g), b = channel(b), a = 1 }
+end
+
+local sprites = {}
+local function add_sprite(name, picture)
+  local sprite = table.deepcopy(picture)
+  sprite.type = "sprite"
+  sprite.name = name
+  sprites[#sprites + 1] = sprite
+end
+
+local pipe = data.raw.pipe["pipe"].pictures
+for mask, shape in pairs(SHAPES) do add_sprite("fpp-pipe-" .. mask, pipe[shape]) end
+local underground = data.raw["pipe-to-ground"]["pipe-to-ground"].pictures
+for i, side in ipairs { "north", "east", "south", "west" } do
+  add_sprite("fpp-pipe-to-ground-" .. i - 1, underground[side])
+end
+data:extend(sprites)
+
+local tints = {}
+for name, fluid in pairs(data.raw.fluid) do
+  if fluid.base_color and not fluid.parameter then tints[name] = tint_for(fluid) end
+end
+data:extend({ { type = "mod-data", name = "fpp-tints", data_type = "fpp-tints", data = { tints = tints } } })

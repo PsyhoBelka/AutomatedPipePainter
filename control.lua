@@ -1,0 +1,427 @@
+local TINTS = prototypes.mod_data["fpp-tints"].data.tints -- fluid name -> colour
+local PIPE, UNDERGROUND = "pipe", "pipe-to-ground"        -- the entities that are painted
+local PAINTED = { [PIPE] = true, [UNDERGROUND] = true }
+local LAYER = "object"
+
+local CHECK_EVERY = 15                                    -- ticks between checks
+local checks = settings.global["fpp-checks"].value        -- segments per check
+local budget = settings.global["fpp-budget"].value        -- pipes per tick while working
+
+-- Queues ---------------------------------------------------------------------
+
+local function new_queue() return { first = 1, last = 0 } end
+local function push(q, v) q.last = q.last + 1; q[q.last] = v end
+local function pop(q)
+  if q.first > q.last then return end
+  local v = q[q.first]
+  q[q.first] = nil
+  q.first = q.first + 1
+  return v
+end
+local function is_empty(q) return q.first > q.last end
+
+local function reset()
+  rendering.clear(script.mod_name)
+  -- What is drawn on each pipe, by unit number. Plain ids and names in flat tables, because
+  -- thousands of small tables or game objects would make Lua garbage collection expensive.
+  storage.drawn = {}          -- render object id
+  storage.color = {}          -- fluid name
+  storage.shape = {}          -- sprite name
+  storage.watch = {}          -- array of entries: { entity, box, id, painted, seen, mixed, job, ... }
+  storage.by_id = {}          -- segment id -> entry
+  storage.cursor = 0
+  storage.touch = new_queue() -- single entities to look at: { entity, box, painted, mixed, ... }
+  storage.jobs = new_queue()  -- segments to repaint
+  storage.unsettled = nil     -- checks left until duplicate entries are ruled out
+end
+
+local work
+local function has_work() return not (is_empty(storage.touch) and is_empty(storage.jobs)) end
+local function wake() script.on_event(defines.events.on_tick, work) end
+
+-- Painting -------------------------------------------------------------------
+
+-- The connections of a pipe are always listed as north, east, south, west.
+local function sprite_for(e, connections)
+  if e.name == UNDERGROUND then return "fpp-pipe-to-ground-" .. e.direction / 4 end
+  local mask, bit = 0, 1
+  for i = 1, 4 do
+    if connections[i].target then mask = mask + bit end
+    bit = bit * 2
+  end
+  return "fpp-pipe-" .. mask
+end
+
+-- Pass the connections only if the shape may have changed: asking for them is the slowest call.
+local function paint(e, fluid, connections)
+  local tint = TINTS[fluid]
+  if not tint then return end
+  local id = e.unit_number
+  local sprite = not connections and storage.shape[id] or sprite_for(e, connections or e.get_fluid_box_pipe_connections(1))
+  local new_shape, new_color = storage.shape[id] ~= sprite, storage.color[id] ~= fluid
+  if not (new_shape or new_color) then return end
+  local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
+  if object then
+    if new_shape then object.sprite = sprite end
+    if new_color then object.color = tint end
+  else
+    storage.drawn[id] = rendering.draw_sprite {
+      sprite = sprite, tint = tint, target = e, surface = e.surface, render_layer = LAYER,
+    }.id
+  end
+  storage.shape[id], storage.color[id] = sprite, fluid
+end
+
+-- Draws a painted pipe again after something next to it changed.
+local function reshape(e)
+  local fluid = PAINTED[e.name] and storage.color[e.unit_number]
+  if fluid then paint(e, fluid, e.get_fluid_box_pipe_connections(1)) end
+end
+-- Pipes always have a segment. A machine can lose its fluid box when its recipe changes.
+local function has_segment(e, box)
+  return PAINTED[e.name] or (box <= e.fluids_count and e.has_fluid_segment(box))
+end
+
+-- Entries (one per fluid segment) --------------------------------------------
+
+-- Chooses the pipe (or machine) through which the entry watches its segment.
+local function look_through(entry, e, box)
+  entry.entity, entry.box, entry.machine = e, box, not PAINTED[e.name]
+  entry.surface, entry.position = e.surface_index, e.position
+end
+
+local function set_id(entry, id)
+  if entry.id ~= id then
+    if entry.id and storage.by_id[entry.id] == entry then storage.by_id[entry.id] = nil end
+    entry.id = id
+  end
+  if not storage.by_id[id] then storage.by_id[id] = entry end
+end
+
+local function drop(index)
+  local watch = storage.watch
+  local entry = watch[index]
+  if storage.by_id[entry.id] == entry then storage.by_id[entry.id] = nil end
+  watch[index] = watch[#watch]
+  watch[#watch] = nil
+end
+
+-- The live entry for a segment. After a split the old id may stay with one half while
+-- the entry's pipe is in the other, so the entry is checked rather than trusted.
+local function find_entry(id)
+  local entry = storage.by_id[id]
+  if not entry then return end
+  if not entry.dead then
+    local e = entry.entity
+    if e.valid then
+      local actual = has_segment(e, entry.box) and e.get_fluid_segment_id(entry.box)
+      if actual == id then return entry end
+      if actual then set_id(entry, actual) end
+    elseif not entry.job then
+      return entry -- its pipe was removed: the caller supplies a new one
+    end
+  end
+  storage.by_id[id] = nil
+end
+
+local function start_job(entry, fluid)
+  entry.painted, entry.seen, entry.mixed, entry.job = fluid, nil, nil, true
+  local job = { entry = entry, id = entry.id, fluid = fluid, queue = new_queue(), visited = {}, pipes = 0 }
+  job.visited[entry.entity.unit_number * 64 + entry.box] = true
+  push(job.queue, { entity = entry.entity, box = entry.box })
+  push(storage.jobs, job)
+  wake()
+end
+
+-- Returns true if the entry was dropped.
+local function check(index)
+  local entry = storage.watch[index]
+  if entry.job then return end
+  local e, box = entry.entity, entry.box
+  if entry.dead or not e.valid or (entry.machine and not has_segment(e, box)) then
+    drop(index)
+    local surface = not e.valid and game.get_surface(entry.surface)
+    if surface then -- the pipe that replaced it, if any, inherits what was left to do
+      for _, pipe in pairs(surface.find_entities_filtered { name = { PIPE, UNDERGROUND }, position = entry.position }) do
+        push(storage.touch, { entity = pipe, box = 1, painted = entry.painted, mixed = true })
+        wake()
+      end
+    end
+    return true
+  end
+
+  local id = e.get_fluid_segment_id(box)
+  set_id(entry, id)
+  if storage.by_id[id] ~= entry then
+    local owner = find_entry(id)
+    if owner then -- two segments were joined
+      if entry.mixed or owner.painted ~= entry.painted then owner.mixed = true end
+      owner.painted = owner.painted or entry.painted
+      if not owner.entity.valid then look_through(owner, e, box) end
+      drop(index)
+      return true
+    end
+    storage.by_id[id] = entry
+  end
+
+  local fluid = e.get_fluid_segment_fluid(box)
+  local name = fluid and fluid.name
+  if not name then
+    if entry.painted and not entry.mixed then return end -- empty: keep the last colour
+    local filter = e.get_fluid_segment_filter(box)
+    name = filter and filter.name or entry.painted
+    if not name then return end
+  end
+  if name == entry.painted and not entry.mixed then entry.seen = nil return end
+  if entry.painted and name ~= entry.painted and entry.seen ~= name then
+    entry.seen = name -- a change must be seen twice in a row
+    return
+  end
+  start_job(entry, name)
+end
+
+local function on_check()
+  local watch = storage.watch
+  local count = math.min(checks, #watch)
+  -- After building, or removing something from an unknown segment, two entries may cover one
+  -- segment until each was checked once. Entries being walked are not checked, so a round
+  -- only counts while no work is queued.
+  if storage.unsettled then
+    storage.unsettled = has_work() and #watch or storage.unsettled - count
+    if storage.unsettled < 0 or #watch == 0 then storage.unsettled = nil end
+  end
+  for _ = 1, count do
+    if #watch == 0 then return end
+    local i = storage.cursor + 1
+    if i > #watch then i = 1 end
+    storage.cursor = check(i) and i - 1 or i
+  end
+end
+
+-- Work: single entities first, then segment walks ----------------------------
+
+local reach = 1 -- the longest underground pipe connection, in tiles
+for _, p in pairs(prototypes.get_entity_filtered { { filter = "type", type = "pipe-to-ground" } }) do
+  for _, c in pairs(p.fluidbox_prototypes[1].pipe_connections) do
+    reach = math.max(reach, c.max_underground_distance or 0)
+  end
+end
+
+-- For changes that may have cut connections without a removal event. The lost connections
+-- can no longer be asked for, so this looks at every pipe they could have led to.
+local function look_around(e, built)
+  -- A pipe cut off from a segment that was not evenly painted does not speak for its new segment.
+  local mixed = storage.unsettled ~= nil or not is_empty(storage.jobs)
+  storage.unsettled = #storage.watch
+  local box = e.bounding_box
+  local x1, y1, x2, y2 = box.left_top.x, box.left_top.y, box.right_bottom.x, box.right_bottom.y
+  if not built then -- it may have turned: include the sides it had before
+    local x, y, half = (x1 + x2) / 2, (y1 + y2) / 2, math.max(x2 - x1, y2 - y1) / 2 + 0.5
+    x1, y1, x2, y2 = x - half, y - half, x + half, y + half
+  end
+  local surface = e.surface
+  local function add(kind, dx, dy)
+    for _, pipe in pairs(surface.find_entities_filtered {
+      type = kind, area = { { x1 - dx, y1 - dy }, { x2 + dx, y2 + dy } },
+    }) do
+      if pipe ~= e or not built then
+        push(storage.touch, { entity = pipe, box = 1, painted = storage.color[pipe.unit_number], mixed = mixed, unsure = true })
+      end
+    end
+  end
+  -- A new pipe connects to all its neighbours, so it can only have cut underground connections.
+  if not (built and e.type == "pipe") then add({ "pipe", "pipe-to-ground" }, 0.8, 0.8) end
+  add("pipe-to-ground", reach, 0)
+  add("pipe-to-ground", 0, reach)
+end
+local function touch(node)
+  local e, box = node.entity, node.box
+  if not e.valid or box > e.fluids_count then return end
+  local is_pipe = PAINTED[e.name]
+  if node.built then
+    local connections = e.get_fluid_box_pipe_connections(box) or {} -- nil for internal fluid boxes
+    local nearby
+    for _, c in pairs(connections) do
+      if c.target and c.target.valid then
+        reshape(c.target)
+        nearby = nearby or PAINTED[c.target.name] and storage.color[c.target.unit_number]
+        node.unsure = true -- if this segment has no entry yet, the other pipes may need paint too
+      end
+    end
+    if not is_pipe then return end -- the pipes next to it have entries of their own
+    local entry = find_entry(e.get_fluid_segment_id(box))
+    local fluid = e.get_fluid_segment_fluid(box)
+    node.painted = fluid and fluid.name or entry and entry.painted or nearby
+    if node.painted then paint(e, node.painted, connections) end
+  else
+    if not has_segment(e, box) then return end
+    reshape(e)
+  end
+
+  local id = e.get_fluid_segment_id(box)
+  local entry = find_entry(id)
+  if not entry then
+    entry = { painted = node.painted, mixed = node.mixed or node.unsure }
+    look_through(entry, e, box)
+    storage.watch[#storage.watch + 1] = entry
+  else
+    if node.mixed or node.painted ~= entry.painted then entry.mixed = true end
+    entry.painted = entry.painted or node.painted
+    if not entry.entity.valid or entry.machine and is_pipe then look_through(entry, e, box) end
+  end
+  if storage.unsettled or entry.mixed then storage.unsettled = #storage.watch end
+  set_id(entry, id)
+end
+
+local function step(job)
+  local entry = job.entry
+  local node = pop(job.queue)
+  if not node then
+    entry.job = nil
+    if job.torn then entry.mixed = true end    -- something changed underneath: walk again
+    if job.pipes == 0 and entry.machine and not job.torn then entry.dead = true end -- nothing to paint in this segment
+    pop(storage.jobs)
+    return
+  end
+  local e, box, visited = node.entity, node.box, job.visited
+  if not e.valid or not has_segment(e, box) then job.torn = true return end
+
+  -- Paint only this segment: a part that was split off has its own entry. The walk still goes
+  -- through foreign pipes, because pipes with fluids that cannot mix stay connected.
+  local id = e.get_fluid_segment_id(box)
+  if id ~= job.id then
+    local watched, before = entry.entity, job.id
+    if watched.valid and has_segment(watched, entry.box) then
+      job.id = watched.get_fluid_segment_id(entry.box)
+    else
+      look_through(entry, e, box)
+      job.id = id
+    end
+    set_id(entry, job.id)
+    if job.id ~= before then job.torn = true end
+  end
+
+  for _, n in pairs(e.get_fluid_box_neighbours(box) or {}) do
+    local target, index = n.entity, n.index
+    local key = target.unit_number * 64 + index
+    if not visited[key] and target.has_fluid_segment(index) then
+      visited[key] = true
+      push(job.queue, { entity = target, box = index })
+    end
+  end
+
+  if id == job.id and PAINTED[e.name] then
+    job.pipes = job.pipes + 1
+    paint(e, job.fluid)
+    if entry.machine then look_through(entry, e, box) end
+  end
+end
+
+function work()
+  for _ = 1, budget do
+    local node = pop(storage.touch)
+    if node then
+      touch(node)
+    elseif not is_empty(storage.jobs) then
+      step(storage.jobs[storage.jobs.first])
+    else
+      break
+    end
+  end
+  if not has_work() then script.on_event(defines.events.on_tick, nil) end
+end
+
+-- Events ---------------------------------------------------------------------
+
+local function on_built(event)
+  local e = event.destination or event.entity
+  -- It may have replaced another pipe. Not queued, because it can be gone again before its turn.
+  if e.fluids_count > 0 then look_around(e, true) end
+  for box = 1, e.fluids_count do
+    push(storage.touch, { entity = e, box = box, built = true })
+  end
+  if has_work() then wake() end
+end
+
+local function on_removed(event)
+  local e = event.entity
+  local id = e.unit_number
+  storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+  for box = 1, e.fluids_count do
+    -- The parts left over inherit what is known about this segment. If that is not
+    -- certain (possible duplicates, unknown segment or unfinished walk), they are walked once.
+    -- The fluid boxes of most machines have no segment: the pipes next to them only change shape.
+    local segment = e.has_fluid_segment(box)
+    local entry = segment and find_entry(e.get_fluid_segment_id(box))
+    local mixed = segment and (storage.unsettled ~= nil or not entry or entry.job or entry.mixed)
+    for _, c in pairs(e.get_fluid_box_pipe_connections(box) or {}) do
+      local target, index = c.target, c.target_fluidbox_index
+      if target and index then
+        local painted = entry and entry.painted
+        if not segment then painted = storage.color[target.unit_number] end
+        push(storage.touch, { entity = target, box = index, painted = painted, mixed = mixed })
+      end
+    end
+  end
+  if has_work() then wake() end
+end
+
+local FLUID_TYPES = { "pipe", "pipe-to-ground", "infinity-pipe", "storage-tank", "pump", "valve", "offshore-pump",
+  "assembling-machine", "furnace", "rocket-silo", "boiler", "generator", "mining-drill", "fluid-turret", "thruster",
+  "fusion-reactor", "fusion-generator" }
+local FILTER, IS_FLUID_TYPE = {}, {}
+for i, t in ipairs(FLUID_TYPES) do FILTER[i], IS_FLUID_TYPE[t] = { filter = "type", type = t }, true end
+
+local E = defines.events
+for _, id in pairs { E.on_built_entity, E.on_robot_built_entity, E.on_space_platform_built_entity,
+  E.script_raised_built, E.script_raised_revive, E.on_entity_cloned } do
+  script.on_event(id, on_built, FILTER)
+end
+for _, id in pairs { E.on_player_mined_entity, E.on_robot_mined_entity, E.on_space_platform_mined_entity,
+  E.on_entity_died, E.script_raised_destroy } do
+  script.on_event(id, on_removed, FILTER)
+end
+local function on_turned(event)
+  if IS_FLUID_TYPE[event.entity.type] then look_around(event.entity) wake() end
+end
+script.on_event({ E.on_player_rotated_entity, E.on_player_flipped_entity }, on_turned)
+
+-- A new recipe can add or remove fluid boxes. The game has no event for that.
+local HAS_RECIPE = { ["assembling-machine"] = true, ["furnace"] = true, ["rocket-silo"] = true }
+script.on_event({ E.on_gui_closed, E.on_entity_settings_pasted }, function(event)
+  local e = event.destination or event.entity
+  if e and e.valid and HAS_RECIPE[e.type] then look_around(e) wake() end
+end)
+
+script.on_nth_tick(CHECK_EVERY, on_check)
+script.on_event(E.on_runtime_mod_setting_changed, function()
+  checks = settings.global["fpp-checks"].value
+  budget = settings.global["fpp-budget"].value
+end)
+
+-- Lifecycle ------------------------------------------------------------------
+
+local function scan()
+  reset()
+  for _, surface in pairs(game.surfaces) do
+    for _, e in pairs(surface.find_entities_filtered { name = { PIPE, UNDERGROUND } }) do
+      push(storage.touch, { entity = e, box = 1, built = true })
+    end
+  end
+  storage.fingerprint = script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false })
+  if has_work() then wake() end
+end
+
+script.on_init(scan)
+script.on_configuration_changed(function()
+  if storage.fingerprint ~= script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false }) then scan() end
+end)
+script.on_load(function()
+  if storage.touch and has_work() then wake() end
+end)
+
+commands.add_command("fpp-rescan", { "fpp.fpp-rescan" }, function(event)
+  local player = event.player_index and game.get_player(event.player_index)
+  if player and not player.admin then return end
+  scan()
+end)
