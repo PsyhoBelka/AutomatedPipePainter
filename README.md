@@ -4,6 +4,11 @@ Paints pipes and underground pipes with the colour of the fluid inside, automati
 
 The mod only draws a coloured picture over each pipe. The pipes themselves stay normal pipes, so you can add or remove the mod at any time.
 
+| | |
+|---|---|
+| ![Refinery with pipes painted by fluid](graphics/3-refinery.png) | ![Unpainted pipes next to water, lubricant and petroleum gas](graphics/1-shapes.png) |
+| ![Eight fluids crossing through underground pipes](graphics/2-weave.png) | ![Eight fluids turning and going underground](graphics/4-bends.png) |
+
 ## Behaviour
 
 - A new pipe is painted on the next tick when its network's fluid is known.
