@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.2
+Date: 2026-12-31
+  Bugfixes:
+    - Fixed that pipes and storage tanks kept their colour after the fluid was removed. They lose it after being empty for 3 seconds.
+    - Empty pipes connected to a boiler, heat exchanger, steam engine or steam turbine are no longer painted as if they held water or steam.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.1
 Date: 2026-12-31
   Bugfixes:

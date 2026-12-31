@@ -2,7 +2,7 @@
 
 A Factorio mod that colours every pipe with the colour of the fluid inside it, automatically and with as little UPS cost as possible.
 
-This describes version **0.3.1**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
+This describes version **0.3.2**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
 
 ## 1. Summary
 
@@ -114,8 +114,8 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 | Pipe built | It is painted on the next tick, and the pipes next to it get their new shape |
 | Fluid arrives in an unpainted segment | The next check starts a walk |
 | Fluid changes | Must be seen in two checks in a row, then a walk starts. This avoids flicker |
-| Segment runs empty | Keeps its last colour, so pipes do not flash when flow is uneven |
-| Segment never had fluid | Uses the segment's fluid filter, if it has one |
+| Segment runs empty | Loses its paint once it has been empty for 3 seconds (`CLEAR_AFTER`). The wait keeps pipes from flashing when flow is uneven |
+| Segment never had fluid | Not painted, even if a connected boiler or steam engine only accepts one fluid |
 | Two segments are joined | Duplicate entries merge; a walk runs only if their colours differ or are uncertain |
 | Segment is split | The pipes next to the gap get entries that inherit the known colour. If it is uncertain, the parts are walked once |
 | Machine is turned, or its recipe changes | The pipes around it are looked at again, because these changes can cut connections |
@@ -154,6 +154,8 @@ Measured with `--benchmark --benchmark-verbose all` in the base game on one PC. 
 
 | Situation | Cost |
 |---|---|
+| 1,200 pipes flushed, 0.3.2 | Worst tick 0.8-1.7 ms while the paint is removed (5 runs) |
+| 1,200 pipes that are full for 5 s and empty for 5 s, over and over, 0.3.2 | 0.22-0.26 ms per tick on average, worst tick 2.1-2.3 ms (5 runs) |
 | 50,000 painted pipes, nothing changing | 0.14-0.24 ms per tick, against 0.16-0.18 ms without the mod: no measurable difference |
 | Building | About 8-13 µs per pipe, plus painting it |
 
@@ -168,6 +170,8 @@ A full round over all segments takes `segments ÷ 10 × 15` ticks:
 | 50 | 75 ticks (1.3 s) | 150 ticks (2.5 s) |
 | 500 | 750 ticks (12.5 s) | 1,500 ticks (25 s) |
 | 2,000 | 3,000 ticks (50 s) | 6,000 ticks (100 s) |
+
+Removing the paint of an empty segment starts within the same time as a colour change, but never sooner than 3 seconds after it was first seen empty.
 
 The walk then paints 3,000 pipes per second at 60 UPS. Raise `app-checks` for a faster reaction, or lower `app-budget` if repainting is still noticeable on a slow PC.
 
@@ -208,6 +212,8 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 | The same with ghosts, destroyed and revived entities: 1,500 rounds in 3 runs. Ghosts were placed only on free ground, and pipe shapes were not checked | No wrong colour; no wrong shape on tanks and underground pipes |
 | Ghosts also placed on top of existing pipes: 1,000 rounds in 2 runs | **Wrong shapes found** (34 in total), see the ghost limitation in section 8 |
 | Load a save made with 0.3.0 in 0.3.1 | Everything repainted with the new sprites by itself; ghosts not painted |
+| Fluids removed at random in the pipe and tank test, 0.3.2: 4,500 rounds in 9 runs | No empty pipe or tank with paint, no wrong colour or shape |
+| 1,200 pipes flushed; flow stopping for 1 s of every 2 s | Paint gone within 5 seconds; no flashing |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
 | Screenshots of caps on open ports: both tank directions and all 4 underground pipe directions | All caps painted, none on connected ports |
 | Screenshots of pipe shapes, underground pipes, both tank directions, neighbouring machines and a character in front | Overlays match the pipes and tanks |

@@ -19,7 +19,7 @@ With **Paint storage tanks** turned on:
 
 - A new pipe is painted on the next tick when its network's fluid is known.
 - When a fluid arrives or changes, the network is repainted gradually: 1,200 pipes take about half a second.
-- An empty network keeps its last colour.
+- When a network has been empty for about 3 seconds, its pipes lose their paint.
 - Painted pipes don't show the fluid in the pipe windows, or frost on frozen pipes.
 - Storage tanks are painted only if you turn that on in the map settings. Their level window stays visible.
 - Pumps, valves, and pipes and tanks from other mods are not painted.

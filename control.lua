@@ -8,6 +8,7 @@ local LAYER = "object"
 local ABOVE_CAPS = { 0, 1 / 64 }
 
 local CHECK_EVERY = 15                                    -- ticks between checks
+local CLEAR_AFTER = 180                                   -- ticks a segment must be empty to lose its paint
 local checks = settings.global["app-checks"].value        -- segments per check
 local budget = settings.global["app-budget"].value        -- pipes per tick while working
 
@@ -31,7 +32,7 @@ local function reset()
   storage.drawn = {}          -- render object id
   storage.color = {}          -- fluid name
   storage.shape = {}          -- sprite name
-  storage.watch = {}          -- array of entries: { entity, box, id, painted, seen, mixed, job, ... }
+  storage.watch = {}          -- array of entries: { entity, box, id, painted, seen, empty, mixed, job, ... }
   storage.by_id = {}          -- segment id -> entry
   storage.cursor = 0
   storage.touch = new_queue() -- single entities to look at: { entity, box, painted, mixed, ... }
@@ -60,11 +61,18 @@ local function sprite_for(e, connections)
   return "app-" .. e.name .. "-" .. e.direction / 4 .. "-" .. mask
 end
 
+local function erase(id)
+  local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
+  if object then object.destroy() end
+  storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+end
+
+-- Without a fluid the pipe loses its paint.
 -- Pass the connections only if the shape may have changed: asking for them is the slowest call.
 local function paint(e, fluid, connections)
   local tint = TINTS[fluid]
-  if not tint then return end
   local id = e.unit_number
+  if not tint then erase(id) return end
   local sprite = not connections and storage.shape[id] or sprite_for(e, connections or e.get_fluid_box_pipe_connections(1))
   local new_shape, new_color = storage.shape[id] ~= sprite, storage.color[id] ~= fluid
   if not (new_shape or new_color) then return end
@@ -135,6 +143,7 @@ local function find_entry(id)
   storage.by_id[id] = nil
 end
 
+-- Paints the segment, or removes its paint if fluid is nil.
 local function start_job(entry, fluid)
   entry.painted, entry.seen, entry.mixed, entry.job = fluid, nil, nil, true
   local job = { entry = entry, id = entry.id, fluid = fluid, queue = new_queue(), visited = {}, pipes = 0 }
@@ -177,14 +186,12 @@ local function check(index)
 
   local fluid = e.get_fluid_segment_fluid(box)
   local name = fluid and fluid.name
-  if not name then
-    if entry.painted and not entry.mixed then return end -- empty: keep the last colour
-    local filter = e.get_fluid_segment_filter(box)
-    name = filter and filter.name or entry.painted
-    if not name then return end
-  end
+  if name then entry.empty = nil end
   if name == entry.painted and not entry.mixed then entry.seen = nil return end
-  if entry.painted and name ~= entry.painted and entry.seen ~= name then
+  if not name then -- wait, so that pipes do not flash when flow is uneven
+    entry.empty = entry.empty or game.tick
+    if game.tick - entry.empty < CLEAR_AFTER then return end
+  elseif entry.painted and name ~= entry.painted and entry.seen ~= name then
     entry.seen = name -- a change must be seen twice in a row
     return
   end
@@ -265,7 +272,9 @@ local function touch(node)
     if not is_pipe then return end -- the pipes next to it have entries of their own
     local entry = find_entry(e.get_fluid_segment_id(box))
     local fluid = e.get_fluid_segment_fluid(box)
-    node.painted = fluid and fluid.name or entry and entry.painted or nearby
+    if fluid then node.painted = fluid.name
+    elseif entry then node.painted = entry.painted
+    else node.painted = nearby end
     if node.painted then paint(e, node.painted, connections) end
   else
     if not has_segment(e, box) then return end
@@ -415,10 +424,7 @@ local function set_tanks(on)
       if on then
         push(storage.touch, { entity = e, box = 1, built = true })
       else
-        local id = e.unit_number
-        local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
-        if object then object.destroy() end
-        storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+        erase(e.unit_number)
       end
     end
   end
