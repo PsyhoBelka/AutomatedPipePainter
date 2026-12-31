@@ -3,6 +3,9 @@ local PIPE, UNDERGROUND, TANK = "pipe", "pipe-to-ground", "storage-tank"
 -- The entities that are painted. Everything else that holds fluid is a "machine".
 local PAINTED = { [PIPE] = true, [UNDERGROUND] = true, [TANK] = settings.global["app-tanks"].value }
 local LAYER = "object"
+-- Entities in one layer are drawn from top to bottom. The caps on unused ports are level with their
+-- entity, so the paint goes slightly lower to end up on top of them. The sprites are shifted back.
+local ABOVE_CAPS = { 0, 1 / 64 }
 
 local CHECK_EVERY = 15                                    -- ticks between checks
 local checks = settings.global["app-checks"].value        -- segments per check
@@ -42,16 +45,19 @@ local function wake() script.on_event(defines.events.on_tick, work) end
 
 -- Painting -------------------------------------------------------------------
 
--- The connections of a pipe are always listed as north, east, south, west.
+-- Which ports are connected. Those of a pipe are always listed as north, east, south, west;
+-- those of underground pipes and tanks turn with the entity. Pipes connect to ghosts, the others
+-- keep their cap there.
 local function sprite_for(e, connections)
-  if e.name == TANK then return "app-storage-tank-" .. e.direction / 4 % 2 end
-  if e.name == UNDERGROUND then return "app-pipe-to-ground-" .. e.direction / 4 end
-  local mask, bit = 0, 1
-  for i = 1, 4 do
-    if connections[i].target then mask = mask + bit end
-    bit = bit * 2
+  local mask, bit, is_pipe = 0, 1, e.name == PIPE
+  for _, c in ipairs(connections) do
+    if c.connection_type == "normal" then
+      if c.target and (is_pipe or c.target.type ~= "entity-ghost") then mask = mask + bit end
+      bit = bit * 2
+    end
   end
-  return "app-pipe-" .. mask
+  if is_pipe then return "app-pipe-" .. mask end
+  return "app-" .. e.name .. "-" .. e.direction / 4 .. "-" .. mask
 end
 
 -- Pass the connections only if the shape may have changed: asking for them is the slowest call.
@@ -68,7 +74,8 @@ local function paint(e, fluid, connections)
     if new_color then object.color = tint end
   else
     storage.drawn[id] = rendering.draw_sprite {
-      sprite = sprite, tint = tint, target = e, surface = e.surface, render_layer = LAYER,
+      sprite = sprite, tint = tint, surface = e.surface, render_layer = LAYER,
+      target = e.name == PIPE and e or { entity = e, offset = ABOVE_CAPS },
     }.id
   end
   storage.shape[id], storage.color[id] = sprite, fluid

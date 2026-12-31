@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.1
+Date: 2026-12-31
+  Bugfixes:
+    - Fixed that the caps on unused ports of storage tanks were not painted.
+    - Fixed that the cap on the open end of an underground pipe was not painted.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.0
 Date: 2026-12-31
   Features:

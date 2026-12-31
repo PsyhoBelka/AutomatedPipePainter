@@ -2,7 +2,7 @@
 
 A Factorio mod that colours every pipe with the colour of the fluid inside it, automatically and with as little UPS cost as possible.
 
-This describes version **0.3.0**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
+This describes version **0.3.1**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
 
 ## 1. Summary
 
@@ -54,7 +54,7 @@ This describes version **0.3.0**, measured and tested in Factorio **2.1.28**. Th
 ```mermaid
 flowchart TD
   subgraph Data stage
-    A[Pipe and tank pictures] --> S[22 sprites: one per shape]
+    A[Pipe and tank pictures] --> S[56 sprites: one per shape]
     F[All fluids] --> M[mod-data: fluid and colour]
   end
   subgraph Runtime
@@ -76,7 +76,8 @@ flowchart TD
 ## 5. Data stage
 
 - **When:** in `data-final-fixes.lua`, so fluids and pipe art changed by other mods are included.
-- **Sprites:** 16 for pipes, one for each combination of connected sides (north 1, east 2, south 4, west 8), 4 for underground pipes, one per direction, and 2 for storage tanks, cut from the tank's picture sheet without its shadow. They are copies of the prototype's own pictures, so no artwork is added.
+- **Sprites:** 16 for pipes, one for each combination of connected sides (north 1, east 2, south 4, west 8), 8 for underground pipes (4 directions, end connected or not) and 32 for storage tanks (2 directions, 16 combinations of connected ports). The last two groups leave out shadows. They are copies of the prototype's own pictures, so no artwork is added.
+- **Caps:** the game draws a cap (`fluid_box.pipe_covers`) on each unused port of an underground pipe or tank, separately from its picture. The sprites include these caps, so one overlay per entity is still enough.
 - **Colour:** the fluid's `visualization_color` if set. Otherwise the default rule documented for it: `base_color`, saturation −10%, value 80%. Near-black fluids get dark grey, because the plain rule gives crude oil and steam the same light grey.
 - **Tint:** passed at runtime, so the number of sprites does not depend on the number of fluids.
 
@@ -127,6 +128,8 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 
 - **Keep per-pipe data in flat tables of plain values.** A small table or a game object per pipe makes Lua garbage collection cause spikes.
 - **Ask for connections only when the shape may have changed.** `get_fluid_box_pipe_connections` is the slowest call used, at about 5 µs. A colour change does not need it.
+- **Anchor overlays that include caps slightly below the entity.** The game sorts caps at exactly the entity's height, so an overlay at the same height ends up under some of them. The overlay is anchored 1/64 tile lower and its sprite is shifted back by the same amount.
+- **Ghosts count as connections only for pipes.** A pipe opens towards a ghost, while an underground pipe or tank keeps its cap.
 - **`get_fluid_box_pipe_connections` can return nil**, for example for the inner fluid box of a flamethrower turret.
 - **Listen for tanks and other pass-through machines too.** They can join or split a network just like a pipe.
 - **Paint only the walk's own segment.** The network can be cut while a walk is running, and the cut-off part has its own entry.
@@ -173,6 +176,8 @@ The walk then paints 3,000 pipes per second at 60 UPS. Raise `app-checks` for a 
 - **Pipe windows and frost are covered.** The overlay hides the moving fluid in the windows of straight pipes, and the frost on frozen pipes.
 - **Only `pipe`, `pipe-to-ground` and, with `app-tanks` on, `storage-tank` are painted.** Pumps, valves, and pipes and tanks from other mods are not. Fluid is still followed through all pass-through machines.
 - **Mods that change pipes without raising events** can leave overlays with an old shape or colour. `/app-rescan` fixes this.
+- **Ghosts and blueprints are not painted.** This is intended.
+- **Ghosts next to painted pipes, or planned replacements on top of them.** Placing or removing a ghost changes the connections of the pipes around it, but the mod does not listen for ghosts. The overlay keeps the old shape until something is built or removed there.
 - **Fluids forced together by a script.** The engine can then use one segment id for two groups of pipes that are not connected. The second group may keep its old colour.
 - **Two fluids flipping back and forth** in one segment cause repeated repaints. The two-check rule limits this but does not remove it.
 
@@ -200,7 +205,11 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 | Save and load during a repaint | Continues exactly as without loading |
 | Pipes and storage tanks together, with the tank setting on, off and switched at random: 3,500 rounds in 7 runs | No pipe or tank with a wrong colour or shape |
 | 2,025 tanks: setting turned on, then save and load during the repaint, then turned off | All painted after loading; no overlays left after turning it off. Switching took about 2-5 ms (on) and 9 ms (off), once |
+| The same with ghosts, destroyed and revived entities: 1,500 rounds in 3 runs. Ghosts were placed only on free ground, and pipe shapes were not checked | No wrong colour; no wrong shape on tanks and underground pipes |
+| Ghosts also placed on top of existing pipes: 1,000 rounds in 2 runs | **Wrong shapes found** (34 in total), see the ghost limitation in section 8 |
+| Load a save made with 0.3.0 in 0.3.1 | Everything repainted with the new sprites by itself; ghosts not painted |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
+| Screenshots of caps on open ports: both tank directions and all 4 underground pipe directions | All caps painted, none on connected ports |
 | Screenshots of pipe shapes, underground pipes, both tank directions, neighbouring machines and a character in front | Overlays match the pipes and tanks |
 
 **Not tested**

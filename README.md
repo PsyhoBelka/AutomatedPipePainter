@@ -9,6 +9,12 @@ The mod only draws a coloured picture over each pipe. The pipes themselves stay 
 | ![Refinery with pipes painted by fluid](screenshots/3-refinery.png) | ![Unpainted pipes next to water, lubricant and petroleum gas](screenshots/1-shapes.png) |
 | ![Eight fluids crossing through underground pipes](screenshots/2-weave.png) | ![Eight fluids turning and going underground](screenshots/4-bends.png) |
 
+With **Paint storage tanks** turned on:
+
+| | |
+|---|---|
+| ![Oil refinery and chemical plants with six painted storage tanks](screenshots/5-tanks-refinery.png) | ![Refinery products stored in painted tanks and processed in chemical plants](screenshots/6-tanks-chemistry.png) |
+
 ## Behaviour
 
 - A new pipe is painted on the next tick when its network's fluid is known.
