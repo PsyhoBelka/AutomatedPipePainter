@@ -2,7 +2,7 @@
 
 A Factorio mod that colours every pipe with the colour of the fluid inside it, automatically and with as little UPS cost as possible.
 
-This describes version **0.3.2**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
+This describes version **0.4.0**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
 
 ## 1. Summary
 
@@ -71,7 +71,7 @@ flowchart TD
 |---|---|
 | `data-final-fixes.lua` | Sprites and colours |
 | `control.lua` | Watching, walking and painting |
-| `settings.lua`, `locale/en/locale.cfg` | Three map settings and their texts |
+| `settings.lua`, `locale/en/locale.cfg` | Four map settings and their texts |
 
 ## 5. Data stage
 
@@ -114,7 +114,7 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 | Pipe built | It is painted on the next tick, and the pipes next to it get their new shape |
 | Fluid arrives in an unpainted segment | The next check starts a walk |
 | Fluid changes | Must be seen in two checks in a row, then a walk starts. This avoids flicker |
-| Segment runs empty | Loses its paint once it has been empty for 3 seconds (`CLEAR_AFTER`). The wait keeps pipes from flashing when flow is uneven |
+| Segment runs empty | Loses its paint once it has been empty for 3 seconds (`app-empty-wait`). The wait keeps pipes from flashing when flow is uneven |
 | Segment never had fluid | Not painted, even if a connected boiler or steam engine only accepts one fluid |
 | Two segments are joined | Duplicate entries merge; a walk runs only if their colours differ or are uncertain |
 | Segment is split | The pipes next to the gap get entries that inherit the known colour. If it is uncertain, the parts are walked once |
@@ -171,7 +171,7 @@ A full round over all segments takes `segments ÷ 10 × 15` ticks:
 | 500 | 750 ticks (12.5 s) | 1,500 ticks (25 s) |
 | 2,000 | 3,000 ticks (50 s) | 6,000 ticks (100 s) |
 
-Removing the paint of an empty segment starts within the same time as a colour change, but never sooner than 3 seconds after it was first seen empty.
+Removing the paint of an empty segment starts within the same time as a colour change, but never sooner than `app-empty-wait` (3 seconds by default) after it was first seen empty.
 
 The walk then paints 3,000 pipes per second at 60 UPS. Raise `app-checks` for a faster reaction, or lower `app-budget` if repainting is still noticeable on a slow PC.
 
@@ -214,6 +214,8 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 | Load a save made with 0.3.0 in 0.3.1 | Everything repainted with the new sprites by itself; ghosts not painted |
 | Fluids removed at random in the pipe and tank test, 0.3.2: 4,500 rounds in 9 runs | No empty pipe or tank with paint, no wrong colour or shape |
 | 1,200 pipes flushed; flow stopping for 1 s of every 2 s | Paint gone within 5 seconds; no flashing |
+| `app-empty-wait` at 0, 1, 3, 10 and 30 seconds, and lowered while a wait was running | Paint gone 11 ticks after the set time; a lowered value applies at once |
+| `app-empty-wait` switched at random between 0 and 3 in the pipe and tank test: 2,500 rounds in 5 runs | No empty pipe or tank with paint, no wrong colour or shape |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
 | Screenshots of caps on open ports: both tank directions and all 4 underground pipe directions | All caps painted, none on connected ports |
 | Screenshots of pipe shapes, underground pipes, both tank directions, neighbouring machines and a character in front | Overlays match the pipes and tanks |

@@ -8,9 +8,9 @@ local LAYER = "object"
 local ABOVE_CAPS = { 0, 1 / 64 }
 
 local CHECK_EVERY = 15                                    -- ticks between checks
-local CLEAR_AFTER = 180                                   -- ticks a segment must be empty to lose its paint
 local checks = settings.global["app-checks"].value        -- segments per check
 local budget = settings.global["app-budget"].value        -- pipes per tick while working
+local empty_wait = settings.global["app-empty-wait"].value * 60 -- ticks a segment must be empty to lose its paint
 
 -- Queues ---------------------------------------------------------------------
 
@@ -187,10 +187,10 @@ local function check(index)
   local fluid = e.get_fluid_segment_fluid(box)
   local name = fluid and fluid.name
   if name then entry.empty = nil end
-  if name == entry.painted and not entry.mixed then entry.seen = nil return end
+  if name == entry.painted and not entry.mixed then entry.seen, entry.empty = nil, nil return end
   if not name then -- wait, so that pipes do not flash when flow is uneven
     entry.empty = entry.empty or game.tick
-    if game.tick - entry.empty < CLEAR_AFTER then return end
+    if game.tick - entry.empty < empty_wait then return end
   elseif entry.painted and name ~= entry.painted and entry.seen ~= name then
     entry.seen = name -- a change must be seen twice in a row
     return
@@ -440,6 +440,7 @@ script.on_nth_tick(CHECK_EVERY, on_check)
 script.on_event(E.on_runtime_mod_setting_changed, function()
   checks = settings.global["app-checks"].value
   budget = settings.global["app-budget"].value
+  empty_wait = settings.global["app-empty-wait"].value * 60
   set_tanks(settings.global["app-tanks"].value)
 end)
 
