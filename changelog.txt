@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.4.1
+Date: 2026-12-31
+  Bugfixes:
+    - Fixed that painted underground pipes and storage tanks hid their circuit connector when a wire was attached.
+---------------------------------------------------------------------------------------------------
 Version: 0.4.0
 Date: 2026-12-31
   Features:

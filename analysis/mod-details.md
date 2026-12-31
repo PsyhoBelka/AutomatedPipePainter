@@ -2,7 +2,7 @@
 
 A Factorio mod that colours every pipe with the colour of the fluid inside it, automatically and with as little UPS cost as possible.
 
-This describes version **0.4.0**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
+This describes version **0.4.1**, measured and tested in Factorio **2.1.28**. The code is in the folder above this document; it is not repeated here.
 
 ## 1. Summary
 
@@ -54,7 +54,7 @@ This describes version **0.4.0**, measured and tested in Factorio **2.1.28**. Th
 ```mermaid
 flowchart TD
   subgraph Data stage
-    A[Pipe and tank pictures] --> S[56 sprites: one per shape]
+    A[Pipe and tank pictures] --> S[Sprites: one per shape, plus caps]
     F[All fluids] --> M[mod-data: fluid and colour]
   end
   subgraph Runtime
@@ -77,7 +77,7 @@ flowchart TD
 
 - **When:** in `data-final-fixes.lua`, so fluids and pipe art changed by other mods are included.
 - **Sprites:** 16 for pipes, one for each combination of connected sides (north 1, east 2, south 4, west 8), 8 for underground pipes (4 directions, end connected or not) and 32 for storage tanks (2 directions, 16 combinations of connected ports). The last two groups leave out shadows. They are copies of the prototype's own pictures, so no artwork is added.
-- **Caps:** the game draws a cap (`fluid_box.pipe_covers`) on each unused port of an underground pipe or tank, separately from its picture. The sprites include these caps, so one overlay per entity is still enough.
+- **Caps:** the game draws a cap (`fluid_box.pipe_covers`) on each unused port of an underground pipe or tank, separately from its picture. Caps on north ports are behind the entity and are part of its sprite. The others are a second sprite, named `<sprite>-caps`, because they need their own drawing order (see section 6). Only entities with such an open port get this second overlay.
 - **Colour:** the fluid's `visualization_color` if set. Otherwise the default rule documented for it: `base_color`, saturation −10%, value 80%. Near-black fluids get dark grey, because the plain rule gives crude oil and steam the same light grey.
 - **Tint:** passed at runtime, so the number of sprites does not depend on the number of fluids.
 
@@ -101,6 +101,7 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 | Field | Content |
 |---|---|
 | `storage.drawn`, `color`, `shape` | Render object id, fluid name and sprite name of each painted pipe, by unit number |
+| `storage.caps` | Render object id of the caps, for underground pipes and tanks that need them |
 | `storage.watch` | One entry per segment: a pipe in it, its box, the painted fluid and a few flags |
 | `storage.by_id` | Segment id → entry. A hint only, checked before use |
 | `storage.touch` | Queue of single pipes to look at |
@@ -128,7 +129,10 @@ Several Space Age fluids have identical or nearly identical colours in the game'
 
 - **Keep per-pipe data in flat tables of plain values.** A small table or a game object per pipe makes Lua garbage collection cause spikes.
 - **Ask for connections only when the shape may have changed.** `get_fluid_box_pipe_connections` is the slowest call used, at about 5 µs. A colour change does not need it.
-- **Anchor overlays that include caps slightly below the entity.** The game sorts caps at exactly the entity's height, so an overlay at the same height ends up under some of them. The overlay is anchored 1/64 tile lower and its sprite is shifted back by the same amount.
+- **Draw the entity and its caps as two overlays.** In one layer, the game sorts by height first. From bottom to top, the parts of an entity are: north caps, picture, overlay at the same height, other caps and circuit connector.
+  - The overlay of the entity stays level with it. Any lower, and it hides the circuit connector.
+  - The overlay of the caps goes 1/64 tile lower, or it would end up under the real caps. Its sprite is shifted back by the same amount.
+  - Raising the connector to a higher layer instead also shows it, but then it is drawn over characters standing in front. Draw order and layer settings in `fluid_box` have no effect on caps.
 - **Ghosts count as connections only for pipes.** A pipe opens towards a ghost, while an underground pipe or tank keeps its cap.
 - **`get_fluid_box_pipe_connections` can return nil**, for example for the inner fluid box of a flamethrower turret.
 - **Listen for tanks and other pass-through machines too.** They can join or split a network just like a pipe.
@@ -218,13 +222,16 @@ Removing the mod is safe at any time: the overlays disappear and the pipes stay.
 | `app-empty-wait` switched at random between 0 and 3 in the pipe and tank test: 2,500 rounds in 5 runs | No empty pipe or tank with paint, no wrong colour or shape |
 | Remove the mod during a repaint | All pipes still there, no overlays left |
 | Screenshots of caps on open ports: both tank directions and all 4 underground pipe directions | All caps painted, none on connected ports |
+| Screenshots with wires, 0.4.1: all pipe shapes, all 4 underground pipe directions and both tank directions, with open and connected ports | Connectors as visible as on unpainted ones, caps still painted. With a character in front, the character covers the connector |
+| Pipe and tank test with the caps checked too, 0.4.1: 2,500 rounds in 5 runs | No wrong colour or shape, no missing or left-over caps |
+| Load a save made with 0.4.0 in 0.4.1 | Everything repainted by itself with the new body and cap sprites, none left over |
 | Screenshots of pipe shapes, underground pipes, both tank directions, neighbouring machines and a character in front | Overlays match the pipes and tanks |
 
 **Not tested**
 
 - Multiplayer with real clients.
 - Turning, flipping and changing recipes by hand. The tests called the mod's handlers directly.
-- Circuit wires on pipes, frozen pipes and night lighting (look only).
+- Frozen pipes and night lighting (look only).
 - Other mods that change pipes or their pictures.
 
 ## 12. References

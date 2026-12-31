@@ -53,11 +53,13 @@ local function add_layers(list, picture, shift)
   end
 end
 
--- The game draws a cap on every port that nothing is connected to. This adds one sprite for each
--- set of connected ports (first port = 1, second = 2, third = 4, ...), with caps on the others.
+-- The game draws a cap on every port that nothing is connected to. For each set of connected ports
+-- (first port = 1, second = 2, third = 4, ...) this adds a sprite of the entity, and one of the caps
+-- on the other ports. Caps on north ports are behind the entity, so they are part of its sprite.
 local SIDES = { "north", "east", "south", "west" }
 local STEP = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
 local BACK = -1 / 64 -- undoes ABOVE_CAPS in control.lua
+local has_caps = {}
 local function add_capped_sprites(name, picture, turns, fluid_box)
   local covers, ports = fluid_box.pipe_covers or {}, {}
   for _, c in ipairs(fluid_box.pipe_connections) do
@@ -65,16 +67,27 @@ local function add_capped_sprites(name, picture, turns, fluid_box)
       local side = (c.direction / 4 + turns) % 4 + 1
       local x, y = c.position[1] or c.position.x, c.position[2] or c.position.y
       for _ = 1, turns do x, y = -y, x end
-      ports[#ports + 1] = { cap = covers[SIDES[side]], shift = { x + STEP[side][1], y + STEP[side][2] + BACK } }
+      ports[#ports + 1] = { cap = covers[SIDES[side]], shift = { x + STEP[side][1], y + STEP[side][2] }, behind = side == 1 }
     end
   end
   for mask = 0, 2 ^ #ports - 1 do
-    local layers = {}
-    add_layers(layers, picture, { 0, BACK })
+    local body, caps = {}, {}
     for i, port in ipairs(ports) do
-      if port.cap and math.floor(mask / 2 ^ (i - 1)) % 2 == 0 then add_layers(layers, port.cap, port.shift) end
+      if port.cap and math.floor(mask / 2 ^ (i - 1)) % 2 == 0 then
+        if port.behind then
+          add_layers(body, port.cap, port.shift)
+        else
+          add_layers(caps, port.cap, { port.shift[1], port.shift[2] + BACK })
+        end
+      end
     end
-    add_sprite(name .. "-" .. turns .. "-" .. mask, { layers = layers })
+    add_layers(body, picture, { 0, 0 })
+    local sprite = name .. "-" .. turns .. "-" .. mask
+    add_sprite(sprite, { layers = body })
+    if caps[1] then
+      add_sprite(sprite .. "-caps", { layers = caps })
+      has_caps[sprite] = true
+    end
   end
 end
 
@@ -106,4 +119,4 @@ local tints = {}
 for name, fluid in pairs(data.raw.fluid) do
   if fluid.base_color and not fluid.parameter then tints[name] = tint_for(fluid) end
 end
-data:extend({ { type = "mod-data", name = "app-tints", data_type = "app-tints", data = { tints = tints } } })
+data:extend({ { type = "mod-data", name = "app-tints", data_type = "app-tints", data = { tints = tints, caps = has_caps } } })

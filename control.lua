@@ -1,10 +1,13 @@
-local TINTS = prototypes.mod_data["app-tints"].data.tints -- fluid name -> colour
+local DATA = prototypes.mod_data["app-tints"].data
+local TINTS = DATA.tints -- fluid name -> colour
+local CAPS = DATA.caps   -- names of the sprites that need a second one, for the caps on unused ports
 local PIPE, UNDERGROUND, TANK = "pipe", "pipe-to-ground", "storage-tank"
 -- The entities that are painted. Everything else that holds fluid is a "machine".
 local PAINTED = { [PIPE] = true, [UNDERGROUND] = true, [TANK] = settings.global["app-tanks"].value }
 local LAYER = "object"
--- Entities in one layer are drawn from top to bottom. The caps on unused ports are level with their
--- entity, so the paint goes slightly lower to end up on top of them. The sprites are shifted back.
+-- Entities in one layer are drawn from top to bottom. The paint is level with its entity, which puts it
+-- under the circuit connector, but also under the caps on unused ports. So the paint of the caps is a
+-- sprite of its own that goes slightly lower. It is shifted back.
 local ABOVE_CAPS = { 0, 1 / 64 }
 
 local CHECK_EVERY = 15                                    -- ticks between checks
@@ -30,6 +33,7 @@ local function reset()
   -- What is drawn on each pipe, by unit number. Plain ids and names in flat tables, because
   -- thousands of small tables or game objects would make Lua garbage collection expensive.
   storage.drawn = {}          -- render object id
+  storage.caps = {}           -- render object id of the caps, if there are any
   storage.color = {}          -- fluid name
   storage.shape = {}          -- sprite name
   storage.watch = {}          -- array of entries: { entity, box, id, painted, seen, empty, mixed, job, ... }
@@ -61,10 +65,23 @@ local function sprite_for(e, connections)
   return "app-" .. e.name .. "-" .. e.direction / 4 .. "-" .. mask
 end
 
+local function forget(id)
+  storage.drawn[id], storage.caps[id], storage.color[id], storage.shape[id] = nil, nil, nil, nil
+end
+
+local function object_in(list, id) return list[id] and rendering.get_object_by_id(list[id]) end
+
 local function erase(id)
-  local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
-  if object then object.destroy() end
-  storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+  local body, caps = object_in(storage.drawn, id), object_in(storage.caps, id)
+  if body then body.destroy() end
+  if caps then caps.destroy() end
+  forget(id)
+end
+
+local function draw(e, sprite, tint, offset)
+  return rendering.draw_sprite {
+    sprite = sprite, tint = tint, surface = e.surface, render_layer = LAYER, target = { entity = e, offset = offset },
+  }.id
 end
 
 -- Without a fluid the pipe loses its paint.
@@ -76,15 +93,21 @@ local function paint(e, fluid, connections)
   local sprite = not connections and storage.shape[id] or sprite_for(e, connections or e.get_fluid_box_pipe_connections(1))
   local new_shape, new_color = storage.shape[id] ~= sprite, storage.color[id] ~= fluid
   if not (new_shape or new_color) then return end
-  local object = storage.drawn[id] and rendering.get_object_by_id(storage.drawn[id])
-  if object then
-    if new_shape then object.sprite = sprite end
-    if new_color then object.color = tint end
+  local body, caps = object_in(storage.drawn, id), object_in(storage.caps, id)
+  if body then
+    if new_shape then body.sprite = sprite end
+    if new_color then body.color = tint end
   else
-    storage.drawn[id] = rendering.draw_sprite {
-      sprite = sprite, tint = tint, surface = e.surface, render_layer = LAYER,
-      target = e.name == PIPE and e or { entity = e, offset = ABOVE_CAPS },
-    }.id
+    storage.drawn[id] = draw(e, sprite, tint)
+  end
+  if not CAPS[sprite] then
+    if caps then caps.destroy() end
+    storage.caps[id] = nil
+  elseif caps then
+    if new_shape then caps.sprite = sprite .. "-caps" end
+    if new_color then caps.color = tint end
+  else
+    storage.caps[id] = draw(e, sprite .. "-caps", tint, ABOVE_CAPS)
   end
   storage.shape[id], storage.color[id] = sprite, fluid
 end
@@ -368,8 +391,7 @@ end
 
 local function on_removed(event)
   local e = event.entity
-  local id = e.unit_number
-  storage.drawn[id], storage.color[id], storage.shape[id] = nil, nil, nil
+  forget(e.unit_number)
   for box = 1, e.fluids_count do
     -- The parts left over inherit what is known about this segment. If that is not
     -- certain (possible duplicates, unknown segment or unfinished walk), they are walked once.
@@ -453,13 +475,13 @@ local function scan()
       push(storage.touch, { entity = e, box = 1, built = true })
     end
   end
-  storage.painted_for = script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false })
+  storage.painted_for = script.active_mods[script.mod_name] .. serpent.line(DATA, { comment = false })
   if has_work() then wake() end
 end
 
 script.on_init(scan)
 script.on_configuration_changed(function()
-  if storage.painted_for ~= script.active_mods[script.mod_name] .. serpent.line(TINTS, { comment = false }) then scan() end
+  if storage.painted_for ~= script.active_mods[script.mod_name] .. serpent.line(DATA, { comment = false }) then scan() end
 end)
 script.on_load(function()
   if storage.touch and has_work() then wake() end
